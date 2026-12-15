@@ -1,71 +1,134 @@
 /* ===== Campus Memory — AI layer =====
-   If the user has saved their own Anthropic API key (Settings → AI), we call the real
-   Claude API directly from the browser, grounded with a snapshot of their Campus Memory
-   data. Otherwise (or if the call fails — e.g. no key, offline, CORS-blocked), we fall
-   back to a deterministic local retrieval so the assistant still works with zero setup. */
+   Campus AI and document extraction call our own serverless endpoint (/api/ai), which talks to
+   Google Gemini using a key that lives only on the server (Vercel environment variable).
+   Nothing secret ever reaches the browser. If the endpoint is unreachable or not configured
+   (for example when running from a plain local file server), Campus AI automatically falls back
+   to a deterministic local lookup so the assistant never just breaks. */
 
-const CM_API_KEY_STORAGE = "cm_api_key";
+const CM_DEMO_TODAY = "2026-08-08"; // the demo world's "today" (matches the seed data)
+const CM_AI_ENDPOINT = "/api/ai";
 
-function cmGetApiKey() { return localStorage.getItem(CM_API_KEY_STORAGE) || ""; }
-function cmSetApiKey(k) { if (k) localStorage.setItem(CM_API_KEY_STORAGE, k.trim()); else localStorage.removeItem(CM_API_KEY_STORAGE); }
+// Earlier versions stored an API key in the browser. Remove any leftover so it can't linger.
+try { localStorage.removeItem("cm_api_key"); } catch (e) {}
+
+function cmEscape(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+// Turn model text into safe HTML: escape everything, then allow **bold**, "- " bullets and line breaks.
+function cmFormatAI(text) {
+  return cmEscape(text)
+    .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
+    .replace(/^\s*[-*•]\s+/gm, "• ")
+    .replace(/\n/g, "<br/>");
+}
+
+/** Is the AI service reachable and configured on the server? -> { reachable, configured } */
+async function cmAIStatus() {
+  try {
+    const r = await fetch(CM_AI_ENDPOINT, { cache: "no-store" });
+    if (!r.ok) return { reachable: false, configured: false };
+    const d = await r.json();
+    return { reachable: true, configured: !!d.configured };
+  } catch (e) {
+    return { reachable: false, configured: false };
+  }
+}
+
+async function cmPostAI(payload) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 35000);
+  try {
+    const res = await fetch(CM_AI_ENDPOINT, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload), signal: ctl.signal,
+    });
+    let data = {};
+    try { data = await res.json(); } catch (e) {}
+    if (!res.ok) {
+      const err = new Error(data.message || ("The AI service responded with " + res.status));
+      err.code = data.error || "http_" + res.status;
+      throw err;
+    }
+    return data;
+  } catch (e) {
+    if (e.name === "AbortError") { const err = new Error("The AI service took too long to respond."); err.code = "timeout"; throw err; }
+    if (!e.code) { const err = new Error("Could not reach the AI service."); err.code = "network"; throw err; }
+    throw e;
+  } finally { clearTimeout(timer); }
+}
 
 function cmGroundingSnapshot() {
   const db = cmDB();
   const user = cmCurrentUser();
+  const sub = id => ((db.subjects || []).find(s => s.id === id) || { name: id }).name;
   const lines = [];
-  lines.push(`Student: ${user ? user.name : "Unknown"} (${user ? user.roll || "" : ""})`);
+  lines.push(`Today's date in this demo: ${CM_DEMO_TODAY}`);
+  lines.push(`Student: ${user ? user.name : "Unknown"}${user && user.roll ? " (" + user.roll + ")" : ""}`);
   lines.push("\nASSIGNMENTS:");
-  (db.assignments || []).forEach(a => lines.push(`- ${a.title} [${a.subject}] due ${a.deadline}, status ${a.status}, priority ${a.priority}/100`));
+  (db.assignments || []).forEach(a => lines.push(`- ${a.title} [${sub(a.subject)}] due ${a.deadline}, status ${a.status}, priority ${a.priority}/100` +
+    (a.topics && a.topics.length ? `, topics: ${a.topics.join("; ")}` : "") + (a.instructions ? `, instructions: ${a.instructions}` : "")));
   lines.push("\nEXAMS:");
-  (db.exams || []).forEach(e => lines.push(`- ${e.subject} ${e.type} on ${e.date} ${e.time} at ${e.room}`));
-  lines.push("\nATTENDANCE (threshold " + db.attendance.threshold + "%):");
-  (db.attendance.subjects || []).forEach(s => lines.push(`- ${s.id}: ${s.pct}%`));
-  lines.push("\nRECENT TIMELINE EVENTS:");
-  (db.timeline || []).slice(-12).forEach(t => lines.push(`- ${t.date} ${t.time} [${t.subject}] ${t.type}: ${t.title}`));
+  (db.exams || []).forEach(e => lines.push(`- ${sub(e.subject)} ${e.type} on ${e.date} ${e.time || ""} at ${e.room || "TBA"}`));
+  lines.push("\nATTENDANCE (threshold " + ((db.attendance || {}).threshold || 75) + "%):");
+  ((db.attendance || {}).subjects || []).forEach(s => lines.push(`- ${sub(s.id)}: ${s.pct}%`));
+  lines.push("\nTIMELINE EVENTS:");
+  [...(db.timeline || [])].sort((a, b) => String(a.date).localeCompare(String(b.date)))
+    .forEach(t => lines.push(`- ${t.date} ${t.time || ""} [${sub(t.subject)}] ${t.type}: ${t.title}`));
+  lines.push("\nDOCUMENTS:");
+  (db.documents || []).forEach(d => lines.push(`- ${d.title} [${sub(d.subject)}] uploaded by ${d.uploadedBy} on ${d.date}, status ${d.status}`));
   lines.push("\nKNOWLEDGE BASE:");
   (db.knowledgeBase || []).forEach(k => lines.push(`- Q: ${k.q} | A: ${k.a} | trust: ${k.trust}`));
   return lines.join("\n");
 }
 
 /**
- * Ask Campus AI. Calls onAnswer(text, source) once resolved.
- * source is "live-api" or "local-memory".
+ * Ask Campus AI. Calls onAnswer(html, source) once resolved.
+ * source is "live-api" (answered by Gemini) or "local-memory" / "local-memory-fallback".
  */
 async function cmAskAI(question, onAnswer) {
-  const key = cmGetApiKey();
-  if (key) {
-    try {
-      const system = `You are Campus AI, the assistant inside Campus Memory for ABC Institute of Technology. ` +
-        `Answer ONLY using the Campus Memory data snapshot below. If the answer isn't in the data, say ` +
-        `"I couldn't find that information in Campus Memory." Be concise (under 120 words), and mention which ` +
-        `item(s) your answer is grounded in.\n\n--- CAMPUS MEMORY SNAPSHOT ---\n${cmGroundingSnapshot()}`;
-      const res = await fetch("https://api.anthropic.com/v1/messages", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-api-key": key,
-          "anthropic-version": "2023-06-01",
-          "anthropic-dangerous-direct-browser-access": "true",
-        },
-        body: JSON.stringify({
-          model: "claude-sonnet-4-6",
-          max_tokens: 500,
-          system,
-          messages: [{ role: "user", content: question }],
-        }),
-      });
-      if (!res.ok) throw new Error("API responded " + res.status);
-      const data = await res.json();
-      const text = (data.content || []).filter(b => b.type === "text").map(b => b.text).join("\n").trim();
-      if (text) { onAnswer(text, "live-api"); return; }
-      throw new Error("Empty response");
-    } catch (err) {
-      console.warn("Live AI call failed, falling back to local memory:", err.message);
-      onAnswer(cmLocalAnswer(question) + `<br/><br/><span style="font-size:11px;color:var(--text-muted)">(Live API call failed — ${err.message}. Showing a locally-grounded answer instead.)</span>`, "local-memory-fallback");
-      return;
-    }
+  try {
+    const data = await cmPostAI({ mode: "chat", question, snapshot: cmGroundingSnapshot() });
+    if (!data.answer) throw new Error("Empty response");
+    onAnswer(cmFormatAI(data.answer), "live-api");
+  } catch (err) {
+    console.warn("Live AI call failed, falling back to local memory:", err.message);
+    onAnswer(cmLocalAnswer(question) +
+      `<br/><br/><span style="font-size:11px;color:var(--text-muted)">(Live AI unavailable — ${cmEscape(err.message)} Showing a locally-grounded answer instead.)</span>`,
+      "local-memory-fallback");
   }
-  onAnswer(cmLocalAnswer(question), "local-memory");
+}
+
+function cmFileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onerror = () => reject(new Error("Could not read that file."));
+    fr.onload = () => resolve(String(fr.result).split(",")[1] || "");
+    fr.readAsDataURL(file);
+  });
+}
+
+/**
+ * Extract structured academic info from a document with Gemini.
+ * input: { file: File } or { text: string, fileName?: string }  ->  { fields, model }
+ */
+async function cmExtractDocument(input) {
+  const subjects = (cmDB().subjects || []).map(s => ({ id: s.id, name: s.name }));
+  const body = { mode: "extract", subjects, today: CM_DEMO_TODAY };
+  if (input.file) {
+    const f = input.file;
+    const ext = (f.name.split(".").pop() || "").toLowerCase();
+    if (f.size > 2.5 * 1024 * 1024) throw new Error("That file is too large — please use one under 2.5 MB.");
+    if (ext === "txt" || f.type === "text/plain") {
+      body.text = await f.text();
+    } else {
+      const guess = { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp" }[ext];
+      body.mimeType = f.type || guess;
+      body.data = await cmFileToBase64(f);
+    }
+  } else {
+    body.text = input.text;
+  }
+  return cmPostAI(body);
 }
 
 function cmSourceChip(label) { return `<span class="badge badge-accent" style="margin:4px 6px 0 0;display:inline-flex">📎 ${label}</span>`; }

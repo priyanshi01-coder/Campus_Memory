@@ -19,20 +19,16 @@
   </div>
 
   <div class="card card-pad" style="margin-bottom:16px;border-color:var(--accent)">
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span style="font-size:18px">🧠</span><span class="field-label" style="margin:0">Campus AI — connect a real model (optional)</span></div>
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span style="font-size:18px">🧠</span><span class="field-label" style="margin:0">Campus AI</span></div>
     <p style="font-size:12.5px;color:var(--text-muted);line-height:1.6;margin-bottom:12px">
-      By default, Campus AI answers using a local, offline lookup over your Campus Memory data — no key required, and it works everywhere.
-      If you paste your own <b>Anthropic API key</b> below, Campus AI will call the real Claude API directly from your browser instead, still grounded in the same Campus Memory data.
-      <br/><br/>
-      <b style="color:var(--warning)">⚠ Security note:</b> this key is stored only in this browser's local storage and sent directly to Anthropic's API from your device — it is never sent anywhere else. Anyone with access to this browser/profile could read it from developer tools. Don't use a key with billing limits you're not comfortable with, and never do this on a shared computer. This exists for personal demo use only — a real product would keep the key on a server, never in the browser.
+      Campus AI is powered by Google Gemini. Questions are sent to Campus Memory's own server, which holds the API key — the key is never stored in or sent to your browser.
+      Answers are grounded in your Campus Memory data. If the AI service is unreachable, Campus AI falls back to a local lookup and tells you.
     </p>
-    <label class="field-label">Anthropic API key</label>
-    <input class="input" id="api-key" type="password" placeholder="sk-ant-..." style="margin-bottom:10px"/>
-    <div style="display:flex;gap:8px">
-      <button class="btn btn-primary" style="flex:1" onclick="saveKey()">Save key</button>
-      <button class="btn btn-outline" style="flex:1" onclick="clearKey()">Remove key</button>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <span class="badge badge-neutral" id="ai-status-badge">Checking…</span>
+      <button class="btn btn-outline btn-sm" onclick="refreshAIStatus()">Re-check</button>
     </div>
-    <div id="key-status" style="font-size:11.5px;color:var(--text-muted);margin-top:10px"></div>
+    <div id="ai-status-note" style="font-size:11.5px;color:var(--text-muted);margin-top:10px"></div>
   </div>
 
   <div class="card card-pad" style="margin-bottom:16px">
@@ -54,25 +50,22 @@
 <script>
   cmRenderShell({ active: "/student/settings.html", prefix: ".." });
 
-  function refreshKeyStatus(){
-    const k = cmGetApiKey();
-    document.getElementById("key-status").textContent = k ? `A key is currently saved (ending …${k.slice(-4)}). Campus AI will use the live API.` : "No key saved — Campus AI is using local grounded answers.";
+  async function refreshAIStatus(){
+    const badge = document.getElementById("ai-status-badge"), note = document.getElementById("ai-status-note");
+    badge.textContent = "Checking…"; badge.className = "badge badge-neutral"; note.textContent = "";
+    const st = await cmAIStatus();
+    if (st.reachable && st.configured) {
+      badge.textContent = "✦ Live AI connected"; badge.className = "badge badge-accent";
+      note.textContent = "Campus AI and document extraction are using Gemini.";
+    } else if (st.reachable) {
+      badge.textContent = "Not configured"; badge.className = "badge badge-neutral";
+      note.textContent = "The server is running but has no Gemini API key yet, so Campus AI is using local grounded answers.";
+    } else {
+      badge.textContent = "Local mode"; badge.className = "badge badge-neutral";
+      note.textContent = "The AI service isn't reachable from this page (for example when it is opened from a plain local file server), so Campus AI is using local grounded answers.";
+    }
   }
-  refreshKeyStatus();
-
-  function saveKey(){
-    const k = document.getElementById("api-key").value.trim();
-    if (!k) { cmToast("Enter a key first", "error"); return; }
-    cmSetApiKey(k);
-    document.getElementById("api-key").value = "";
-    cmToast("API key saved to this browser");
-    refreshKeyStatus();
-  }
-  function clearKey(){
-    cmSetApiKey("");
-    cmToast("API key removed");
-    refreshKeyStatus();
-  }
+  refreshAIStatus();
   function resetAll(){
     if (!confirm("Reset all local demo data and sign out? This cannot be undone.")) return;
     cmResetDB();

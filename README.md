@@ -1,6 +1,6 @@
 # Campus Memory — Interactive Prototype (v2)
 
-**The academic memory of your college.** A fully-clickable, multi-page front end for ABC Institute of Technology, now with real per-role sign-in, persistent local data you can add/edit/delete, and an optional live AI connection.
+**The academic memory of your college.** A fully-clickable, multi-page front end for ABC Institute of Technology, now with real per-role sign-in, persistent local data you can add/edit/delete, and a live Gemini-powered AI connection.
 
 ## How to run it (important)
 **Recommended — double-click `start-server.sh` (Mac/Linux) or `start-server.bat` (Windows)**, then open **http://localhost:8000** in any browser. This works identically everywhere.
@@ -28,12 +28,21 @@ Every protected page checks your session on load and bounces you to Sign In if y
 
 All of this is saved to **`localStorage`** in your browser (`cm_db_v2` key) and survives refreshes — but it's local to this one browser. Use **Settings → Reset local demo data** to start over.
 
-## The AI part
-`student/ai-assistant.html` (Campus AI) now works two ways:
-1. **Local grounded mode (default, no setup):** answers are computed from your actual local Campus Memory data — deadlines, exams, attendance, timeline, knowledge base — with source citations, and it says "I couldn't find that information in Campus Memory" rather than guessing.
-2. **Live API mode (optional):** go to **Settings → Campus AI**, paste your own **Anthropic API key**, and Campus AI will call the real Claude API directly from your browser, grounded with the same data snapshot as a system prompt. If that call fails (bad key, offline, or the browser blocks it), it automatically falls back to local mode so the assistant never just breaks.
+## The AI part (Google Gemini, server-side)
+Both AI features call a small serverless function, `api/ai.js`, which talks to **Google Gemini**. The API key lives only in a Vercel environment variable — it is never in the browser or in this repository.
 
-Read the security note on that Settings page before using it — client-side API keys are visible to anyone with access to that browser.
+1. **Campus AI chat** (`student/ai-assistant.html`): your question plus a snapshot of your Campus Memory data (assignments, exams, attendance, timeline, documents, knowledge base) goes to Gemini, which must answer only from that data and cite the items it used. If the AI service is unreachable, it falls back to a local lookup and says so.
+2. **Document extraction** (`faculty/upload-document.html`): upload a PDF, image or text file. Gemini reads it and returns subject, deadline, batch, topics, submission method and venue with a confidence level for each. The faculty member can edit the fields, approve, and publish — publishing really adds the document, assignment, timeline events and a notification to Campus Memory.
+
+### Turning it on (one-time)
+1. Get a free key at https://aistudio.google.com/apikey
+2. In Vercel: **Project → Settings → Environment Variables** → add `GEMINI_API_KEY` (all environments). Optionally add `GEMINI_MODEL` to choose a model; the function otherwise tries `gemini-2.5-flash`, then `gemini-2.0-flash`.
+3. **Redeploy** (Deployments → ⋯ → Redeploy) so the new variable is picked up.
+4. Check **Settings → Campus AI** in the student view: it should say "Live AI connected".
+
+Running locally with the AI: use `npx vercel dev` (with `GEMINI_API_KEY` in a local `.env` file that is **not** committed). The plain `start-server.sh` serves only the static pages, so there Campus AI uses its local fallback.
+
+Limits: the free Gemini tier is rate-limited, files are capped at 2.5 MB, and the endpoint is rate-limited per visitor. Never commit a real key.
 
 ## Suggested demo flow
 1. Landing page → Sign In → **Demo as Faculty**.
@@ -51,7 +60,8 @@ start-server.sh / .bat            One-click local server launchers
 /assets/js/data.js                 Seed content (static baseline)
 /assets/js/store.js                localStorage-backed CRUD data layer (the "database")
 /assets/js/auth.js                 Signup/login/logout/session + per-page route guard
-/assets/js/ai.js                   Local grounded answers + optional live Claude API call
+/assets/js/ai.js                   Calls /api/ai (Gemini) with a local grounded fallback
+/api/ai.js                         Serverless Gemini proxy (key stays server-side)
 /assets/js/app.js                  Shared shell: sidebar, topbar, theme, search, toasts
 /student/*.html  /faculty/*.html  /admin/*.html    Role-specific pages
 ```
@@ -65,9 +75,9 @@ This prototype is deliberately honest about its limits. To turn it into the real
 - Real authorization enforced server-side on every endpoint, not just hidden UI.
 
 **AI**
-- Move the Anthropic API key server-side (env variable, never shipped to the browser) and proxy requests through your backend.
+- ✅ Done: the Gemini API key is server-side (Vercel environment variable) and requests go through `api/ai.js`.
 - Build the RAG pipeline described in the original spec: document upload → text extraction → chunking → embeddings → vector store → retrieval → grounded generation with citations.
-- Real OCR/document-extraction service instead of the timed animation over pre-written results used here.
+- Persist uploaded files and extraction results on the backend (extraction itself now runs on Gemini).
 
 **Responsiveness & polish**
 - Test on real devices at 375px, 768px, 1024px, 1440px+ breakpoints; the CSS here handles the two biggest breakpoints (desktop / ≤900px) but hasn't been tuned tablet-specifically.
