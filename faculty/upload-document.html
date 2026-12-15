@@ -3,63 +3,61 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>Upload Document — Campus Memory</title>
+<title>Upload to Student Portal — Campus Memory</title>
 <link rel="stylesheet" href="../assets/css/style.css"/>
 </head>
 <body>
 <div id="cm-shell"></div>
 <div id="cm-page-content">
-  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:2px">
-    <h1 style="font-size:24px">Upload Document</h1>
-    <span class="badge badge-neutral" id="ai-badge">Checking AI…</span>
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:4px">
+    <h1 style="font-size:24px">Upload to Student Portal</h1>
+    <span class="badge badge-success">Direct upload · Supabase</span>
   </div>
-  <p style="color:var(--text-muted);margin-bottom:22px">Upload a notice, assignment, or syllabus. Campus Memory reads it with AI and extracts structured information for your review.</p>
+  <p style="color:var(--text-muted);margin-bottom:22px">Upload an assignment, project, notice, syllabus, image or any other file. Once uploaded, it is saved and becomes available in Student → Academic Resources. AI extraction is optional and is not required.</p>
 
-  <div id="step-upload" class="card card-pad" style="max-width:600px;text-align:center;padding:44px 24px">
-    <div style="font-size:34px;margin-bottom:10px">📄</div>
-    <div id="file-label" style="font-weight:700;margin-bottom:6px">Choose a document</div>
-    <div style="font-size:12.5px;color:var(--text-muted);margin-bottom:20px">PDF, image (PNG/JPG/WEBP) or text file, up to 2.5 MB.</div>
-    <input class="input" id="file-input" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,application/pdf,image/*,text/plain" style="margin-bottom:16px" onchange="onFileChosen(this)"/>
-    <button class="btn btn-primary" id="extract-btn" style="width:100%" disabled onclick="startExtraction()">Extract with AI</button>
-    <div style="margin:14px 0 4px;font-size:12px;color:var(--text-muted)">No file handy?</div>
-    <button class="btn btn-outline btn-sm" onclick="useSample()">Try the sample DBMS notice</button>
-    <div id="upload-error" style="display:none;margin-top:18px;text-align:left;font-size:12.5px;line-height:1.6;padding:12px 14px;border-radius:10px;background:var(--danger-soft);color:var(--danger)"></div>
+  <div class="card card-pad" style="max-width:720px">
+    <form id="resource-form">
+      <label class="field-label" for="resource-file">Choose a document or file *</label>
+      <input class="input" id="resource-file" type="file" required style="margin-bottom:6px"/>
+      <div id="file-info" style="font-size:12px;color:var(--text-muted);margin-bottom:18px">Any file type · Maximum 20 MB</div>
+
+      <label class="field-label" for="resource-title">Title *</label>
+      <input class="input" id="resource-title" maxlength="180" required placeholder="e.g. DBMS Assignment 3" style="margin-bottom:14px"/>
+
+      <label class="field-label" for="resource-category">What are you uploading? *</label>
+      <select class="input" id="resource-category" required style="margin-bottom:14px">
+        <option value="assignment">Assignment</option>
+        <option value="project">Project</option>
+        <option value="notice">Notice / Announcement</option>
+        <option value="notes">Notes / Study material</option>
+        <option value="exam">Exam / Syllabus</option>
+        <option value="other">Other information / File</option>
+      </select>
+
+      <label class="field-label" for="resource-batch">Who should see it?</label>
+      <input class="input" id="resource-batch" value="All students" placeholder="e.g. B.Tech CSE — 3rd Year" style="margin-bottom:14px"/>
+
+      <label class="field-label" for="resource-subject">Subject (optional)</label>
+      <input class="input" id="resource-subject" placeholder="e.g. DBMS" style="margin-bottom:14px"/>
+
+      <label class="field-label" for="resource-description">Description / instructions (optional)</label>
+      <textarea class="input" id="resource-description" rows="4" placeholder="Add any details students should know..." style="margin-bottom:14px"></textarea>
+
+      <label class="field-label" for="resource-deadline">Deadline (optional)</label>
+      <input class="input" id="resource-deadline" type="date" style="margin-bottom:18px"/>
+
+      <button class="btn btn-primary" id="upload-button" type="submit" style="width:100%">Upload and publish to students</button>
+      <div id="upload-status" role="status" aria-live="polite" style="display:none;margin-top:14px;padding:12px 14px;border-radius:10px;font-size:13px;line-height:1.5"></div>
+    </form>
   </div>
-
-  <div id="step-loading" style="display:none;text-align:center;padding:60px 0;color:var(--text-muted)">
-    <div style="font-size:30px;margin-bottom:10px">🧠</div>
-    <div id="load-txt" style="font-weight:600">Reading document…</div>
-  </div>
-
-  <div id="step-review" style="display:none">
-    <div id="demo-banner" style="display:none;margin-bottom:16px;padding:12px 14px;border-radius:10px;background:var(--warning-soft, var(--surface-2));color:var(--warning);font-size:12.5px;font-weight:600"></div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start">
-      <div class="card card-pad">
-        <div class="field-label">Document preview</div>
-        <div id="preview"></div>
-      </div>
-      <div class="card card-pad">
-        <div class="field-label">AI EXTRACTED INFORMATION</div>
-        <div id="extracted-fields"></div>
-        <div style="display:flex;gap:10px;margin-top:18px">
-          <button class="btn btn-outline" id="edit-btn" style="flex:1" onclick="toggleEdit()">Edit</button>
-          <button class="btn btn-primary" style="flex:1" onclick="approveExtraction()">Approve</button>
-        </div>
-      </div>
-    </div>
-    <div style="text-align:center;margin-top:20px">
-      <button class="btn btn-primary" id="publish-btn" style="padding:13px 30px" disabled onclick="publishNow()">Publish to Campus Memory</button><div id="publish-error" style="display:none;margin:12px auto 0;max-width:520px;color:var(--danger);font-size:13px"></div>
-    </div>
-  </div>
-
-  <div id="step-done" style="display:none;max-width:520px;text-align:center;padding:44px" class="card">
-    <div style="font-size:36px;margin-bottom:10px">✅</div>
-    <h3 style="font-size:18px;margin-bottom:8px">Published to Campus Memory</h3>
-    <p id="done-msg" style="color:var(--text-muted);font-size:13.5px;margin-bottom:20px"></p>
-    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
-      <a href="../student/dashboard.html" class="btn btn-outline">Preview as a student →</a>
-      <button class="btn btn-outline" onclick="resetUpload()">Upload another</button>
-    </div>
+  <div class="card card-pad" style="max-width:720px;margin-top:16px">
+    <b style="font-size:14px">What happens after publishing?</b>
+    <ol style="margin:10px 0 0 18px;color:var(--text-muted);font-size:13px;line-height:1.8">
+      <li>The file is stored in the private Supabase Storage bucket.</li>
+      <li>Its title and details are saved in the Campus Memory database.</li>
+      <li>It appears in the student portal under <b>Academic Resources</b>; students can view and download it.</li>
+      <li>Students already on that page receive new items through live updates.</li>
+    </ol>
   </div>
 </div>
 
@@ -68,229 +66,78 @@
 <script src="../assets/js/supabase-resources.js"></script>
 <script src="../assets/js/store.js"></script>
 <script src="../assets/js/auth.js"></script>
-<script src="../assets/js/ai.js"></script>
 <script src="../assets/js/data.js"></script>
 <script src="../assets/js/app.js"></script>
 <script>
-  const uploadRole=cmGetRole(); if(!["faculty","admin"].includes(uploadRole)){location.href="../login.html";throw new Error("Upload access denied");} cmRenderShell({active:uploadRole==="admin"?"/admin/documents.html":"/faculty/upload-document.html",prefix:".."});
-
-  const SAMPLE_NAME = "DBMS_Assignment_3 (sample).txt";
-  const SAMPLE_TEXT =
-`DBMS Assignment 3 — Normalization & Transactions
-Faculty: Dr. Meera Sharma
-Submission deadline: 14 August 2026, 11:59 PM
-Applicable to: B.Tech CSE, 3rd Year, Section A
-Maximum marks: 20
-
-Q1. Explain 1NF, 2NF and 3NF with examples.
-Q2. Convert the given schema into 3NF.
-Q3. Explain ACID properties of a transaction.
-Q4. Give an example of a non-serializable schedule.
-Q5. Explain indexing and its role in query optimization.
-
-Show all normalization steps. Submit as a single PDF via the student portal.`;
-
-  // Only used if the AI service is down and the faculty member chooses the demo result.
-  const DEMO_FIELDS = {
-    documentType: "assignment", title: "Assignment #3 — Normalization & Transactions", subjectId: "dbms",
-    deadlineDate: "2026-08-14", deadlineTime: "11:59 PM", batch: "B.Tech CSE — 3rd Year A",
-    topics: ["Normalization", "Transactions", "Indexing"], instructions: "Solve all 5 questions and show all normalization steps.",
-    submissionMethod: "Single PDF via portal", venue: "", maxMarks: 20,
-    confidence: { subject: "High", deadline: "High", batch: "High", topics: "Medium", submissionMethod: "Medium", venue: "Low" },
-  };
-
-  let currentFile = null, sourceText = null, fileTitle = "", extracted = null;
-  let editing = false, approved = false, usedDemo = false, modelName = "", previewUrl = null;
-
-  cmAIStatus().then(st => {
-    const b = document.getElementById("ai-badge");
-    const live = st.reachable && st.configured;
-    b.textContent = live ? "✦ Live AI · Gemini" : "AI not connected";
-    b.className = "badge " + (live ? "badge-accent" : "badge-neutral");
-  });
-
-  const $ = id => document.getElementById(id);
-  const show = id => { ["step-upload","step-loading","step-review","step-done"].forEach(s => $(s).style.display = s === id ? "" : "none"); };
-  function showError(msg, offerDemo){
-    const el = $("upload-error");
-    el.innerHTML = `<b>Couldn't extract that document.</b> ${cmEscape(msg)}` +
-      (offerDemo ? `<div style="margin-top:10px"><button class="btn btn-outline btn-sm" onclick="useDemoResult()">Show a demo result instead</button></div>` : "");
-    el.style.display = "block";
+  const uploadRole = cmGetRole();
+  if (!["faculty", "admin"].includes(uploadRole)) {
+    location.href = "../login.html";
+    throw new Error("Upload access denied");
   }
+  cmRenderShell({active: uploadRole === "admin" ? "/admin/documents.html" : "/faculty/upload-document.html", prefix: ".."});
 
-  function onFileChosen(input){
-    const f = input.files && input.files[0];
-    currentFile = f || null; sourceText = null;
-    $("upload-error").style.display = "none";
-    $("file-label").textContent = f ? f.name : "Choose a document";
-    $("extract-btn").disabled = !f;
-  }
-  function useSample(){
-    currentFile = null; sourceText = SAMPLE_TEXT; fileTitle = SAMPLE_NAME;
-    $("file-input").value = "";
-    startExtraction();
-  }
+  const form = document.getElementById("resource-form");
+  const fileInput = document.getElementById("resource-file");
+  const titleInput = document.getElementById("resource-title");
+  const fileInfo = document.getElementById("file-info");
+  const statusBox = document.getElementById("upload-status");
+  const uploadButton = document.getElementById("upload-button");
 
-  async function startExtraction(){
-    if (!currentFile && !sourceText) return;
-    $("upload-error").style.display = "none";
-    if (currentFile) fileTitle = currentFile.name;
-    show("step-loading");
-    const stages = ["Reading document…","Identifying subject and deadline…","Extracting topics and instructions…","Preparing for your review…"];
-    let i = 0; $("load-txt").textContent = stages[0];
-    const iv = setInterval(() => { i++; $("load-txt").textContent = stages[i % stages.length]; }, 1400);
-    try {
-      const out = await cmExtractDocument(currentFile ? { file: currentFile } : { text: sourceText });
-      extracted = out.fields; modelName = out.model || ""; usedDemo = false;
-      beginReview();
-    } catch (err) {
-      show("step-upload");
-      showError(err.message || "Something went wrong.", true);
-    } finally { clearInterval(iv); }
-  }
-
-  function useDemoResult(){
-    extracted = JSON.parse(JSON.stringify(DEMO_FIELDS)); usedDemo = true; modelName = "";
-    if (!currentFile && !sourceText) { sourceText = SAMPLE_TEXT; fileTitle = SAMPLE_NAME; }
-    beginReview();
-  }
-
-  function beginReview(){
-    editing = false; approved = false;
-    $("publish-btn").disabled = true; $("edit-btn").textContent = "Edit";
-    const banner = $("demo-banner");
-    if (usedDemo) { banner.textContent = "⚠ Demo result — the AI service was unavailable, so these are sample values, not read from your document."; banner.style.display = "block"; }
-    else banner.style.display = "none";
-    renderPreview(); renderFields(); show("step-review");
-  }
-
-  function renderPreview(){
-    if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
-    const box = $("preview");
-    const mono = "background:var(--surface-2);border-radius:10px;padding:20px;font-size:12.5px;line-height:1.8;color:var(--text-muted);font-family:monospace;white-space:pre-wrap;word-break:break-word;max-height:440px;overflow:auto";
-    if (currentFile && currentFile.type === "application/pdf") {
-      previewUrl = URL.createObjectURL(currentFile);
-      box.innerHTML = `<embed src="${previewUrl}" type="application/pdf" style="width:100%;height:440px;border-radius:10px;background:var(--surface-2)"/>`;
-    } else if (currentFile && currentFile.type.startsWith("image/")) {
-      previewUrl = URL.createObjectURL(currentFile);
-      box.innerHTML = `<img src="${previewUrl}" alt="Uploaded document" style="max-width:100%;max-height:440px;border-radius:10px"/>`;
-    } else if (sourceText) {
-      box.innerHTML = `<div style="${mono}">${cmEscape(sourceText)}</div>`;
-    } else if (currentFile) {
-      currentFile.text().then(t => { box.innerHTML = `<div style="${mono}">${cmEscape(t.slice(0, 6000))}</div>`; });
+  fileInput.addEventListener("change", () => {
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) {
+      fileInfo.textContent = "Any file type · Maximum 20 MB";
+      if (!titleInput.dataset.edited) titleInput.value = "";
+      return;
     }
+    fileInfo.textContent = file.name + " · " + (file.size / (1024 * 1024)).toFixed(2) + " MB";
+    if (!titleInput.dataset.edited) titleInput.value = file.name.replace(/\\.[^.]+$/, "").replace(/[_-]+/g, " ");
+  });
+  titleInput.addEventListener("input", () => { titleInput.dataset.edited = "true"; });
+
+  function showStatus(message, ok) {
+    statusBox.textContent = message;
+    statusBox.style.display = "block";
+    statusBox.style.background = ok ? "var(--success-soft, var(--surface-2))" : "var(--danger-soft)";
+    statusBox.style.color = ok ? "var(--success)" : "var(--danger)";
   }
 
-  const ROWS = [
-    { key: "documentType", label: "Document type", kind: "select", options: ["assignment","project","exam","notice","notes","other"] },
-    { key: "title", label: "Title", kind: "text" },
-    { key: "subjectId", label: "Subject", kind: "subject", conf: "subject" },
-    { key: "deadlineDate", label: "Deadline / date", kind: "date", conf: "deadline" },
-    { key: "deadlineTime", label: "Time", kind: "text" },
-    { key: "batch", label: "Batch", kind: "text", conf: "batch" },
-    { key: "topics", label: "Topics", kind: "list", conf: "topics" },
-    { key: "submissionMethod", label: "Submission method", kind: "text", conf: "submissionMethod" },
-    { key: "venue", label: "Room / venue", kind: "text", conf: "venue" },
-    { key: "maxMarks", label: "Max marks", kind: "number" },
-  ];
-  const subjectList = () => cmDB().subjects || [];
-  const subjectName = id => (subjectList().find(s => s.id === id) || {}).name || "";
-  const fmtDate = iso => new Date(iso + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) return showStatus("Please choose a file first.", false);
+    if (file.size > 20 * 1024 * 1024) return showStatus("This file is larger than 20 MB. Please choose a smaller file.", false);
+    const title = titleInput.value.trim();
+    if (!title) return showStatus("Please enter a title.", false);
 
-  function displayValue(r, v){
-    if (r.kind === "subject") return subjectName(v);
-    if (r.kind === "date") return v ? fmtDate(v) : "";
-    if (r.kind === "list") return (v || []).join(", ");
-    if (r.kind === "number") return v == null ? "" : String(v);
-    return v || "";
-  }
-
-  function confBadge(level){
-    const cMap = { High: ["✓","var(--success)"], Medium: ["⚠","var(--warning)"], Low: ["⚠","var(--danger)"] };
-    const [icon, color] = cMap[level] || cMap.Low;
-    return `<div style="font-size:12px;font-weight:700;color:${color};white-space:nowrap">${icon} ${level} confidence</div>`;
-  }
-
-  function renderFields(){
-    $("extracted-fields").innerHTML = ROWS.map(r => {
-      const v = extracted[r.key];
-      const shown = displayValue(r, v);
-      const level = r.conf ? (shown ? (extracted.confidence[r.conf] || "Low") : "Low") : null;
-      let valueHtml;
-      if (editing) {
-        const common = `id="f-${r.key}" class="input" style="margin-top:4px;padding:7px 10px"`;
-        if (r.kind === "select") valueHtml = `<select ${common}>${r.options.map(o => `<option value="${o}" ${o === v ? "selected" : ""}>${o}</option>`).join("")}</select>`;
-        else if (r.kind === "subject") valueHtml = `<select ${common}><option value="">— none —</option>${subjectList().map(s => `<option value="${cmEscape(s.id)}" ${s.id === v ? "selected" : ""}>${cmEscape(s.name)}</option>`).join("")}</select>`;
-        else if (r.kind === "date") valueHtml = `<input ${common} type="date" value="${cmEscape(v || "")}"/>`;
-        else if (r.kind === "number") valueHtml = `<input ${common} type="number" min="0" value="${v == null ? "" : cmEscape(v)}"/>`;
-        else valueHtml = `<input ${common} type="text" value="${cmEscape(shown)}"/>`;
-      } else {
-        valueHtml = shown ? `<div style="font-weight:700;font-size:13.5px">${cmEscape(shown)}</div>` : `<div style="font-size:13px;color:var(--text-muted)">Not found</div>`;
-      }
-      return `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--border)">
-        <div style="flex:1;min-width:0"><div style="font-size:11.5px;color:var(--text-muted);font-weight:700;text-transform:uppercase">${r.label}</div>${valueHtml}</div>
-        ${level ? confBadge(level) : ""}
-      </div>`;
-    }).join("");
-  }
-
-  function collectEdits(){
-    ROWS.forEach(r => {
-      const el = $("f-" + r.key); if (!el) return;
-      const raw = el.value.trim();
-      if (r.kind === "list") extracted[r.key] = raw.split(",").map(t => t.trim()).filter(Boolean);
-      else if (r.kind === "number") extracted[r.key] = raw === "" ? null : Number(raw);
-      else extracted[r.key] = raw;
-      // A value the faculty member typed or confirmed themselves is no longer a guess.
-      if (r.conf && raw) extracted.confidence[r.conf] = "High";
-    });
-  }
-
-  function toggleEdit(){
-    if (editing) { collectEdits(); editing = false; approved = false; $("publish-btn").disabled = true; $("edit-btn").textContent = "Edit"; cmToast("Edits saved — approve to continue"); }
-    else { editing = true; $("edit-btn").textContent = "Save edits"; }
-    renderFields();
-  }
-
-  function approveExtraction(){
-    if (editing) { collectEdits(); editing = false; $("edit-btn").textContent = "Edit"; renderFields(); }
-    approved = true;
-    $("publish-btn").disabled = false;
-    cmToast("Extraction approved");
-  }
-
-  function to24(t){
-    const m = String(t || "").trim().match(/^(\d{1,2})(?:[:.](\d{2}))?\s*([ap]\.?m\.?)?$/i);
-    if (!m) return "23:59";
-    let h = parseInt(m[1], 10); const min = m[2] || "00"; const ap = (m[3] || "").toLowerCase();
-    if (ap.startsWith("p") && h < 12) h += 12;
-    if (ap.startsWith("a") && h === 12) h = 0;
-    if (h > 23) return "23:59";
-    return String(h).padStart(2, "0") + ":" + min;
-  }
-  function nowTime(){ return new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }); }
-
-  async function publishNow(){
-    if(!approved){cmToast("Approve the extraction first","error");return;}
-    const button=$("publish-btn"); button.disabled=true; button.textContent="Publishing…";
-    try{
-      const user=cmCurrentUser(), f=extracted, subject=f.subjectId||null, title=f.title||fileTitle||"Untitled document";
-      let file=currentFile;
-      if(!file&&sourceText) file=new File([sourceText],fileTitle||(title.replace(/[^a-z0-9._-]/gi,"_")+".txt"),{type:"text/plain"});
-      if(!file) throw new Error("Please choose a file before publishing.");
-      await cmUploadCampusResource(file,{title,category:f.documentType||"other",description:f.instructions||"",subject_id:subject,subject_name:subjectName(subject),batch:f.batch||"All students",deadline:f.deadlineDate?f.deadlineDate+"T"+to24(f.deadlineTime)+":00":null,metadata:{topics:f.topics||[],max_marks:f.maxMarks||null,submission_method:f.submissionMethod||"",venue:f.venue||"",uploaded_by_name:user.name,ai_extracted:!usedDemo}});
-      $("done-msg").textContent="Your file is securely stored. Students can now view and download it from Academic Resources.";
-      show("step-done"); cmToast("Published and saved to shared Campus Memory");
-    }catch(e){$("publish-error").textContent=e.message||"Upload failed."; $("publish-error").style.display="block"; show("step-review");}
-    finally{button.disabled=!approved;button.textContent="Publish to Campus Memory";}
-  }
-
-  function resetUpload(){
-    currentFile = null; sourceText = null; extracted = null; approved = false; editing = false; usedDemo = false;
-    $("file-input").value = ""; $("file-label").textContent = "Choose a document"; $("extract-btn").disabled = true;
-    $("upload-error").style.display = "none";
-    show("step-upload");
-  }
+    uploadButton.disabled = true;
+    uploadButton.textContent = "Uploading…";
+    showStatus("Saving the file and its details. Please keep this page open…", true);
+    try {
+      const user = cmCurrentUser();
+      const subjectName = document.getElementById("resource-subject").value.trim();
+      const deadlineDate = document.getElementById("resource-deadline").value;
+      await cmUploadCampusResource(file, {
+        title,
+        category: document.getElementById("resource-category").value,
+        description: document.getElementById("resource-description").value.trim(),
+        subject_id: null,
+        subject_name: subjectName,
+        batch: document.getElementById("resource-batch").value.trim() || "All students",
+        deadline: deadlineDate ? deadlineDate + "T23:59:00" : null,
+        metadata: {uploaded_by_name: user?.name || "Faculty"}
+      });
+      showStatus("Uploaded successfully. The file is saved and is now available in Student → Academic Resources. Students can view and download it.", true);
+      form.reset();
+      titleInput.dataset.edited = "";
+      fileInfo.textContent = "Any file type · Maximum 20 MB";
+    } catch (error) {
+      showStatus("Upload failed: " + (error.message || "Please try again."), false);
+    } finally {
+      uploadButton.disabled = false;
+      uploadButton.textContent = "Upload and publish to students";
+    }
+  });
 </script>
 </body>
 </html>
