@@ -51,7 +51,7 @@ function cmCurrentUser() {
 // Call this at the very top of every protected page, before rendering anything.
 function cmRequireAuth(expectedRole, prefixToRoot) {
   const s = cmSession();
-  if (!s || s.role !== expectedRole) {
+  if (!s || s.role !== expectedRole || !s.id || !cmGet("users", s.id)) {
     window.location.href = (prefixToRoot || "..") + "/login.html?role=" + expectedRole + "&next=1";
     return false;
   }
