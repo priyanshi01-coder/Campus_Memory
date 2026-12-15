@@ -77,7 +77,6 @@
     const thinking = addMsg("ai", `<span class="typing-dots"><span></span><span></span><span></span></span>`);
     cmAskAI(q, (answer, source) => {
       thinking.innerHTML = answer;
-      if (source === "live-api") thinking.insertAdjacentHTML("beforeend", `<div style="margin-top:8px"><span class="badge badge-accent">✦ Answered by Gemini, grounded in your Campus Memory</span></div>`);
     });
   }
 </script>
