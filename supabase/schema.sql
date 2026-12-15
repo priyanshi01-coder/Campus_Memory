@@ -44,8 +44,8 @@ create policy resources_update_staff on public.campus_resources for update to au
 drop policy if exists resources_delete_staff on public.campus_resources;
 create policy resources_delete_staff on public.campus_resources for delete to authenticated using(public.cm_is_admin() or(public.cm_is_staff() and uploader_id=auth.uid()));
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
-values('campus-resources','campus-resources',false,20971520,array['application/pdf','image/png','image/jpeg','image/webp','text/plain','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.ms-powerpoint','application/vnd.openxmlformats-officedocument.presentationml.presentation','application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
-on conflict(id) do update set public=false,file_size_limit=20971520;
+values('campus-resources','campus-resources',false,20971520,null)
+on conflict(id) do update set public=false,file_size_limit=20971520,allowed_mime_types=null;
 drop policy if exists resource_files_upload_staff_own_folder on storage.objects;
 create policy resource_files_upload_staff_own_folder on storage.objects for insert to authenticated with check(bucket_id='campus-resources' and public.cm_is_staff() and (storage.foldername(name))[1]=auth.uid()::text);
 drop policy if exists resource_files_read_published on storage.objects;
