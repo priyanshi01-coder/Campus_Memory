@@ -32,18 +32,16 @@ function cmLogin(role, email, password) {
   return { ok: true, user };
 }
 
-function cmSetSession(user) {
-  localStorage.setItem(CM_SESSION_KEY, JSON.stringify({ id: user.id, role: user.role, email: user.email, name: user.name }));
-}
+function cmSetSession(user) { localStorage.setItem(CM_SESSION_KEY, JSON.stringify({ id:user.id, role:user.role, email:user.email, name:user.name, remote:false })); }
+function cmSetRemoteSession(profile, authUser) { localStorage.setItem(CM_SESSION_KEY, JSON.stringify({id:authUser.id,role:profile.role,email:authUser.email,name:profile.full_name||authUser.user_metadata?.full_name||authUser.email,remote:true})); }
 function cmSession() {
   try { return JSON.parse(localStorage.getItem(CM_SESSION_KEY)); } catch (e) { return null; }
 }
-function cmLogout() {
-  localStorage.removeItem(CM_SESSION_KEY);
-}
+function cmLogout() { if(window.cmSupabase) window.cmSupabase.auth.signOut().catch(()=>{}); localStorage.removeItem(CM_SESSION_KEY); }
 function cmCurrentUser() {
   const s = cmSession();
   if (!s) return null;
+  if (s.remote) return {id:s.id,role:s.role,email:s.email,name:s.name};
   return cmGet("users", s.id);
 }
 
@@ -51,7 +49,7 @@ function cmCurrentUser() {
 // Call this at the very top of every protected page, before rendering anything.
 function cmRequireAuth(expectedRole, prefixToRoot) {
   const s = cmSession();
-  if (!s || s.role !== expectedRole || !s.id || !cmGet("users", s.id)) {
+  if (!s || s.role !== expectedRole || !s.id || (!s.remote && !cmGet("users", s.id))) {
     window.location.href = (prefixToRoot || "..") + "/login.html?role=" + expectedRole + "&next=1";
     return false;
   }
