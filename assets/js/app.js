@@ -96,6 +96,7 @@ const CM_NAV = {
     { label: "Content", items: [
       { icon: "cal", label: "Academic Calendar", href: "/admin/calendar.html" },
       { icon: "file", label: "Documents", href: "/admin/documents.html" },
+      { icon: "layers", label: "Database", href: "/admin/database.html" },
       { icon: "shield", label: "Verification Queue", href: "/admin/verification-queue.html" },
     ]},
     { label: "Insight", items: [

@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Database Management — Campus Memory</title>
+<link rel="stylesheet" href="../assets/css/style.css"/>
+<style>
+.db-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:18px 0}
+.db-stat{padding:16px;border:1px solid var(--border);border-radius:14px;background:var(--card)}
+.db-stat small{display:block;color:var(--text-muted);font-size:11px;text-transform:uppercase;font-weight:700;letter-spacing:.05em}
+.db-stat strong{display:block;font-size:26px;margin-top:7px}
+.db-table-wrap{overflow:auto;border:1px solid var(--border);border-radius:14px}
+.db-table{width:100%;border-collapse:collapse;min-width:760px}
+.db-table th,.db-table td{padding:12px 14px;text-align:left;border-bottom:1px solid var(--border);font-size:12.5px;vertical-align:middle}
+.db-table th{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);background:var(--surface)}
+.db-actions{display:flex;gap:6px;flex-wrap:wrap}
+.db-muted{color:var(--text-muted)}
+@media(max-width:600px){.db-stat strong{font-size:22px}}
+</style>
+</head>
+<body>
+<div id="cm-shell"></div>
+<div id="cm-page-content">
+ <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+  <div><h1 style="font-size:24px;margin-bottom:4px">Database Management</h1><p style="color:var(--text-muted);font-size:13px">Live records stored in your connected Supabase database.</p></div>
+  <button class="btn btn-outline btn-sm" id="refresh-btn" onclick="loadDatabase()">↻ Refresh data</button>
+ </div>
+ <div id="db-status" class="card card-pad" style="margin-top:16px">Connecting to Supabase…</div>
+ <div class="db-stats" id="db-stats"></div>
+ <div class="card card-pad" style="margin-bottom:16px">
+  <h2 style="font-size:16px;margin-bottom:5px">Database tables</h2>
+  <p class="db-muted" style="font-size:12px;margin-bottom:12px">These are live tables in Supabase → Table Editor. This page shows the records the signed-in admin is permitted to manage.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+   <span class="badge badge-accent">public.profiles · user roles</span>
+   <span class="badge badge-accent">public.campus_resources · uploaded files</span>
+   <span class="badge badge-neutral">Storage: campus-resources</span>
+  </div>
+ </div>
+ <div class="card card-pad">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+   <div><h2 style="font-size:17px">Uploaded resources</h2><p class="db-muted" style="font-size:12px">View, download, publish/unpublish or delete a stored resource.</p></div>
+   <a class="btn btn-primary btn-sm" href="../faculty/upload-document.html">+ Upload resource</a>
+  </div>
+  <div class="db-table-wrap"><table class="db-table"><thead><tr><th>Document</th><th>Type</th><th>Uploaded by</th><th>Created</th><th>Visibility</th><th>Actions</th></tr></thead><tbody id="resource-rows"><tr><td colspan="6">Loading records…</td></tr></tbody></table></div>
+ </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../assets/js/supabase.js"></script>
+<script src="../assets/js/supabase-resources.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/auth.js"></script>
+<script src="../assets/js/data.js"></script>
+<script src="../assets/js/app.js"></script>
+<script>
+const role=cmGetRole();
+if(role!=="admin"){location.href="../login.html?role=admin";throw new Error("Admin access only");}
+cmRenderShell({active:"/admin/database.html",prefix:".."});
+const statusEl=document.getElementById("db-status");
+const statsEl=document.getElementById("db-stats");
+const rowsEl=document.getElementById("resource-rows");
+let resources=[],profiles=[];
+function esc(v){return cmEscapeResource(v);}
+function fmtDate(v){return v?new Date(v).toLocaleString(): "—";}
+function fmtSize(v){const n=Number(v)||0;return n<1024? n+" B":n<1048576?(n/1024).toFixed(1)+" KB":(n/1048576).toFixed(1)+" MB";}
+function drawStats(){
+ const count=(r)=>profiles.filter(p=>p.role===r).length;
+ statsEl.innerHTML=
+ '<div class="db-stat"><small>All accounts</small><strong>'+profiles.length+'</strong></div>'+
+ '<div class="db-stat"><small>Students</small><strong>'+count("student")+'</strong></div>'+
+ '<div class="db-stat"><small>Faculty</small><strong>'+count("faculty")+'</strong></div>'+
+ '<div class="db-stat"><small>Admins</small><strong>'+count("admin")+'</strong></div>'+
+ '<div class="db-stat"><small>Stored documents</small><strong>'+resources.length+'</strong></div>'+
+ '<div class="db-stat"><small>Published</small><strong>'+resources.filter(r=>r.published).length+'</strong></div>';
+}
+function drawResources(){
+ if(!resources.length){rowsEl.innerHTML='<tr><td colspan="6" class="db-muted">No uploaded resources are stored yet.</td></tr>';return;}
+ rowsEl.innerHTML=resources.map(r=>{
+  const p=profiles.find(x=>x.id===r.uploader_id);
+  const who=p?(p.full_name||p.role):"Unknown account";
+  return '<tr><td><strong>'+esc(r.title)+'</strong><div class="db-muted">'+esc(r.file_name)+' · '+fmtSize(r.file_size)+'</div></td>'+
+  '<td>'+esc(r.category)+'</td><td>'+esc(who)+'</td><td>'+fmtDate(r.created_at)+'</td>'+
+  '<td><span class="badge '+(r.published?'badge-accent':'badge-neutral')+'">'+(r.published?'Published':'Hidden')+'</span></td>'+
+  '<td><div class="db-actions"><button class="btn btn-outline btn-sm" data-view="'+r.id+'">View</button><button class="btn btn-outline btn-sm" data-download="'+r.id+'">Download</button><button class="btn btn-outline btn-sm" data-toggle="'+r.id+'">'+(r.published?'Unpublish':'Publish')+'</button><button class="btn btn-outline btn-sm" data-delete="'+r.id+'" style="color:var(--danger)">Delete</button></div></td></tr>';
+ }).join("");
+ rowsEl.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>openResource(b.dataset.view,false));
+ rowsEl.querySelectorAll("[data-download]").forEach(b=>b.onclick=()=>openResource(b.dataset.download,true));
+ rowsEl.querySelectorAll("[data-toggle]").forEach(b=>b.onclick=()=>togglePublished(b.dataset.toggle));
+ rowsEl.querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>deleteResource(b.dataset.delete));
+}
+async function loadDatabase(){
+ const btn=document.getElementById("refresh-btn");btn.disabled=true;statusEl.textContent="Loading live database records…";
+ try{
+  const [pr,rr]=await Promise.all([
+   cmSupabase.from("profiles").select("id,role,full_name").order("created_at",{ascending:false}),
+   cmSupabase.from("campus_resources").select("*").order("created_at",{ascending:false})
+  ]);
+  if(pr.error)throw pr.error;if(rr.error)throw rr.error;
+  profiles=pr.data||[];resources=rr.data||[];
+  drawStats();drawResources();
+  statusEl.textContent="Connected · Data loaded directly from Supabase. Live resource updates are enabled.";
+ }catch(e){statusEl.textContent="Could not read database records: "+(e.message||"Unknown error")+". Check that the Supabase schema has been run and this account has the admin role.";}
+ finally{btn.disabled=false;}
+}
+async function openResource(id,download){
+ const r=resources.find(x=>x.id===id);if(!r)return;
+ try{const url=await cmCampusResourceUrl(r,download);window.open(url,"_blank","noopener");}
+ catch(e){statusEl.textContent="Unable to open file: "+e.message;}
+}
+async function togglePublished(id){
+ const r=resources.find(x=>x.id===id);if(!r)return;
+ try{
+  const {error}=await cmSupabase.from("campus_resources").update({published:!r.published,updated_at:new Date().toISOString()}).eq("id",id);
+  if(error)throw error;await loadDatabase();
+ }catch(e){statusEl.textContent="Could not update visibility: "+e.message;}
+}
+async function deleteResource(id){
+ const r=resources.find(x=>x.id===id);if(!r)return;
+ if(!confirm('Delete "'+r.title+'" permanently? Students will no longer be able to access it.'))return;
+ try{
+  const {error:de}=await cmSupabase.from("campus_resources").delete().eq("id",id);if(de)throw de;
+  const {error:se}=await cmSupabase.storage.from("campus-resources").remove([r.file_path]);
+  if(se)statusEl.textContent="Record deleted, but the stored file could not be removed: "+se.message;
+  await loadDatabase();
+ }catch(e){statusEl.textContent="Could not delete resource: "+e.message;}
+}
+loadDatabase();
+const channel=cmWatchCampusResources(loadDatabase);
+window.addEventListener("beforeunload",()=>cmSupabase.removeChannel(channel));
+</script>
+</body>
+</html>
