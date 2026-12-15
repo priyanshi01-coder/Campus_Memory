@@ -39,6 +39,7 @@ const CM_NAV = {
     { label: "Academics", items: [
       { icon: "layers", label: "Subjects", href: "/student/subjects.html" },
       { icon: "file", label: "Assignments", href: "/student/assignments.html" },
+      { icon: "book", label: "Resources", href: "/student/resources.html" },
       { icon: "cal", label: "Exams", href: "/student/exams.html" },
       { icon: "check", label: "Attendance", href: "/student/attendance.html" },
     ]},
@@ -171,7 +172,7 @@ function cmRenderShell(opts) {
     `).join("")}
     <div style="margin-top:auto;padding-top:16px;display:flex;flex-direction:column;gap:10px">
       ${cmThemeSwitchHtml()}
-      <div class="badge badge-accent" style="width:100%;justify-content:center;box-sizing:border-box">Demo Mode</div>
+      <div class="badge badge-accent" style="width:100%;justify-content:center;box-sizing:border-box">${user.remote ? "Connected account" : "Demo Mode"}</div>
     </div>
   </aside>`;
 

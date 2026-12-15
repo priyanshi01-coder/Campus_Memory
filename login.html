@@ -69,11 +69,13 @@
         <div style="flex:1;height:1px;background:var(--border)"></div> OR TRY THE DEMO <div style="flex:1;height:1px;background:var(--border)"></div>
       </div>
       <button class="btn btn-outline" style="width:100%" onclick="cmDemoLogin()" id="demo-btn">Continue with demo account</button>
-      <p style="text-align:center;font-size:11px;color:var(--text-muted);margin-top:16px">Accounts are stored only in this browser (localStorage) for this prototype — not on a server. See the README for what real authentication requires.</p>
+      <p style="text-align:center;font-size:11px;color:var(--text-muted);margin-top:16px">Student accounts use Supabase authentication. Faculty/admin accounts must be provisioned by an institution administrator. Demo accounts remain local-only.</p>
     </div>
   </div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="./assets/js/supabase.js"></script>
 <script src="./assets/js/store.js"></script>
 <script src="./assets/js/auth.js"></script>
 <script src="./assets/js/data.js"></script>
@@ -115,26 +117,26 @@
 
   function showErr(msg){ const e = document.getElementById("err-box"); e.textContent = msg; e.style.display = "block"; }
 
-  function cmHandleSubmit(ev){
+  async function cmHandleSubmit(ev){
     ev.preventDefault();
-    const email = document.getElementById("f-email").value.trim();
-    const password = document.getElementById("f-password").value;
-    if (mode === "signin") {
-      const r = cmLogin(activeRole, email, password);
-      if (!r.ok) { showErr(r.error); return false; }
-      cmToast("Signed in");
-      window.location.href = `./${activeRole}/dashboard.html`;
-    } else {
-      const name = document.getElementById("f-name").value.trim();
-      let extra = {};
-      if (activeRole === "student") extra = { roll: "CSE21A" + Math.floor(100+Math.random()*800), course: "B.Tech CSE", year: "3rd Year", section: "A", dept: "cse" };
-      if (activeRole === "faculty") extra = { dept: "cse", subjects: [] };
-      if (activeRole === "admin") extra = { dept: "cse", title: "Department Admin" };
-      const r = cmSignup(activeRole, name, email, password, extra);
-      if (!r.ok) { showErr(r.error); return false; }
-      cmToast("Account created");
-      window.location.href = `./${activeRole}/dashboard.html`;
-    }
+    const email=document.getElementById("f-email").value.trim(), password=document.getElementById("f-password").value, btn=document.getElementById("submit-btn");
+    btn.disabled=true;
+    try {
+      if(mode==="signin"){
+        const {data,error}=await cmSupabase.auth.signInWithPassword({email,password}); if(error) throw error;
+        const {data:profile,error:pe}=await cmSupabase.from("profiles").select("id,role,full_name").eq("id",data.user.id).single(); if(pe) throw pe;
+        if(profile.role!==activeRole){await cmSupabase.auth.signOut();throw new Error("This account is registered as "+profile.role+", not "+activeRole+".");}
+        cmSetRemoteSession(profile,data.user); location.href="./"+profile.role+"/dashboard.html";
+      } else {
+        if(activeRole!=="student") throw new Error("Faculty and admin accounts are created by the institution administrator. Please contact your administrator.");
+        const name=document.getElementById("f-name").value.trim(); if(!name) throw new Error("Please enter your full name.");
+        const {data,error}=await cmSupabase.auth.signUp({email,password,options:{data:{full_name:name}}}); if(error) throw error;
+        if(!data.session){showErr("Account created. Please verify your email, then sign in.");return false;}
+        const {data:profile,error:pe}=await cmSupabase.from("profiles").select("id,role,full_name").eq("id",data.user.id).single(); if(pe) throw pe;
+        cmSetRemoteSession(profile,data.user); location.href="./student/dashboard.html";
+      }
+    } catch(e){showErr(e.message||"Unable to sign in. Please try again.");}
+    finally{btn.disabled=false;}
     return false;
   }
 

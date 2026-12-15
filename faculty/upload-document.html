@@ -48,7 +48,7 @@
       </div>
     </div>
     <div style="text-align:center;margin-top:20px">
-      <button class="btn btn-primary" id="publish-btn" style="padding:13px 30px" disabled onclick="publishNow()">Publish to Campus Memory</button>
+      <button class="btn btn-primary" id="publish-btn" style="padding:13px 30px" disabled onclick="publishNow()">Publish to Campus Memory</button><div id="publish-error" style="display:none;margin:12px auto 0;max-width:520px;color:var(--danger);font-size:13px"></div>
     </div>
   </div>
 
@@ -63,13 +63,16 @@
   </div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../assets/js/supabase.js"></script>
+<script src="../assets/js/supabase-resources.js"></script>
 <script src="../assets/js/store.js"></script>
 <script src="../assets/js/auth.js"></script>
 <script src="../assets/js/ai.js"></script>
 <script src="../assets/js/data.js"></script>
 <script src="../assets/js/app.js"></script>
 <script>
-  cmRenderShell({ active: "/faculty/upload-document.html", prefix: ".." });
+  const uploadRole=cmGetRole(); if(!["faculty","admin"].includes(uploadRole)){location.href="../login.html";throw new Error("Upload access denied");} cmRenderShell({active:uploadRole==="admin"?"/admin/documents.html":"/faculty/upload-document.html",prefix:".."});
 
   const SAMPLE_NAME = "DBMS_Assignment_3 (sample).txt";
   const SAMPLE_TEXT =
@@ -179,7 +182,7 @@ Show all normalization steps. Submit as a single PDF via the student portal.`;
   }
 
   const ROWS = [
-    { key: "documentType", label: "Document type", kind: "select", options: ["assignment","exam","notice","notes","other"] },
+    { key: "documentType", label: "Document type", kind: "select", options: ["assignment","project","exam","notice","notes","other"] },
     { key: "title", label: "Title", kind: "text" },
     { key: "subjectId", label: "Subject", kind: "subject", conf: "subject" },
     { key: "deadlineDate", label: "Deadline / date", kind: "date", conf: "deadline" },
@@ -267,38 +270,19 @@ Show all normalization steps. Submit as a single PDF via the student portal.`;
   }
   function nowTime(){ return new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }); }
 
-  function publishNow(){
-    if (!approved) { cmToast("Approve the extraction first", "error"); return; }
-    const user = cmCurrentUser() || { name: "Faculty" };
-    const f = extracted;
-    const subject = f.subjectId || (subjectList()[0] || {}).id || "dbms";
-    const title = f.title || fileTitle || "Untitled document";
-    const batchInfo = (cmDB().batches || [])[0] || {};
-    const total = batchInfo.students || 62;
-    const today = CM_DEMO_TODAY;
-
-    cmAdd("documents", { title: fileTitle || title, subject, uploadedBy: user.name, date: today, status: "published", aiExtracted: !usedDemo });
-
-    if (f.documentType === "assignment") {
-      cmAdd("assignments", {
-        title, subject, faculty: user.name,
-        deadline: (f.deadlineDate || "2026-08-25") + "T" + to24(f.deadlineTime) + ":00", announced: new Date().toISOString(),
-        maxMarks: f.maxMarks || 20, status: "pending", priority: 60, effortHrs: 2,
-        topics: f.topics || [], instructions: f.instructions || "", submissionMethod: f.submissionMethod || "Portal upload (PDF)",
-        attachment: fileTitle || "attachment.pdf", submitted: 0, total,
-      });
-      cmAdd("timeline", { date: today, time: nowTime(), subject, type: "Assignment", title: title + " announced", source: "Faculty" });
-      if (f.deadlineDate) cmAdd("timeline", { date: f.deadlineDate, time: "11:59 PM", subject, type: "Deadline", title: title + " due", source: "System" });
-    } else if (f.documentType === "exam") {
-      cmAdd("timeline", { date: f.deadlineDate || today, time: f.deadlineTime || "10:00 AM", subject, type: "Exam", title, source: "Faculty" });
-    } else {
-      cmAdd("timeline", { date: today, time: nowTime(), subject, type: "Notes", title: title + " uploaded", source: "Faculty" });
-    }
-    cmAdd("notifications", { priority: "important", title: "New: " + title, desc: (subjectName(subject) || "Campus Memory") + " — uploaded by " + user.name + ".", time: "Just now", read: false });
-
-    $("done-msg").textContent = `${total} students in ${f.batch || "B.Tech CSE — 3rd Year A"} will now see this on their timeline and dashboard.`;
-    show("step-done");
-    cmToast("Published to Campus Memory");
+  async function publishNow(){
+    if(!approved){cmToast("Approve the extraction first","error");return;}
+    const button=$("publish-btn"); button.disabled=true; button.textContent="Publishing…";
+    try{
+      const user=cmCurrentUser(), f=extracted, subject=f.subjectId||null, title=f.title||fileTitle||"Untitled document";
+      let file=currentFile;
+      if(!file&&sourceText) file=new File([sourceText],fileTitle||(title.replace(/[^a-z0-9._-]/gi,"_")+".txt"),{type:"text/plain"});
+      if(!file) throw new Error("Please choose a file before publishing.");
+      await cmUploadCampusResource(file,{title,category:f.documentType||"other",description:f.instructions||"",subject_id:subject,subject_name:subjectName(subject),batch:f.batch||"All students",deadline:f.deadlineDate?f.deadlineDate+"T"+to24(f.deadlineTime)+":00":null,metadata:{topics:f.topics||[],max_marks:f.maxMarks||null,submission_method:f.submissionMethod||"",venue:f.venue||"",uploaded_by_name:user.name,ai_extracted:!usedDemo}});
+      $("done-msg").textContent="Your file is securely stored. Students can now view and download it from Academic Resources.";
+      show("step-done"); cmToast("Published and saved to shared Campus Memory");
+    }catch(e){$("publish-error").textContent=e.message||"Upload failed."; $("publish-error").style.display="block"; show("step-review");}
+    finally{button.disabled=!approved;button.textContent="Publish to Campus Memory";}
   }
 
   function resetUpload(){
