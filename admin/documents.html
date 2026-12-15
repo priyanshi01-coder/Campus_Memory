@@ -3,35 +3,40 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>Documents — Campus Memory</title>
+<title>Resource Library — Campus Memory</title>
 <link rel="stylesheet" href="../assets/css/style.css"/>
 </head>
 <body>
 <div id="cm-shell"></div>
 <div id="cm-page-content">
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px"><h1 style="font-size:24px">Document Center</h1><a class="btn btn-primary" href="../faculty/upload-document.html">+ Upload resource</a></div>
-  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px" id="grid"></div>
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px">
+    <div><h1 style="font-size:24px">Resource Library</h1><p style="color:var(--text-muted);font-size:13px">Files published to the student portal.</p></div>
+    <a class="btn btn-primary" href="../faculty/upload-document.html">+ Upload resource</a>
+  </div>
+  <div id="resource-status" class="card card-pad" style="margin:14px 0">Loading shared resources…</div>
+  <div id="resource-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px"></div>
 </div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../assets/js/supabase.js"></script>
+<script src="../assets/js/supabase-resources.js"></script>
 <script src="../assets/js/store.js"></script>
 <script src="../assets/js/auth.js"></script>
-<script src="../assets/js/ai.js"></script>
 <script src="../assets/js/data.js"></script>
 <script src="../assets/js/app.js"></script>
 <script>
-  cmRenderShell({ active: "/admin/documents.html", prefix: ".." });
-  document.getElementById("grid").innerHTML = cmDB().documents.map(d => {
-    const s = cmSubject(d.subject);
-    return `<div class="card card-pad card-hover">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-        <span style="font-size:20px">📄</span>
-        <span class="badge ${d.status==='published'?'badge-success':'badge-warning'}">${d.status==='published'?'Published':'Pending review'}</span>
-      </div>
-      <div style="font-weight:700;font-size:13.5px">${d.title}</div>
-      <div style="font-size:12px;color:var(--text-muted);margin:6px 0">${s.name} · ${d.uploadedBy} · ${cmFmtDate(d.date)}</div>
-      ${d.aiExtracted ? '<span class="badge badge-accent">✦ AI Extracted</span>' : ''}
-      <div style="display:flex;gap:8px;margin-top:12px"><button class="btn btn-outline btn-sm" style="flex:1" onclick="cmToast('Opening document…')">View</button><button class="btn btn-outline btn-sm" style="flex:1" onclick="cmToast('Downloading…')">Download</button></div>
-    </div>`;
-  }).join("");
+const role=cmGetRole();
+if(!["admin","faculty"].includes(role)){location.href="../login.html";throw new Error("Access denied");}
+cmRenderShell({active:"/admin/documents.html",prefix:".."});
+const statusEl=document.getElementById("resource-status"),grid=document.getElementById("resource-grid");
+let items=[];
+function render(){
+ grid.innerHTML=items.length?items.map(r=>'<article class="card card-pad"><span class="badge badge-accent">'+cmEscapeResource(r.category)+'</span><h3 style="font-size:15px;margin:12px 0 6px">'+cmEscapeResource(r.title)+'</h3><p style="font-size:12px;color:var(--text-muted)">'+cmEscapeResource(r.description||"No description.")+'</p><div style="font-size:11px;color:var(--text-muted);margin:10px 0">'+cmEscapeResource(r.file_name)+' · '+cmEscapeResource(r.batch||"All students")+'</div><div style="display:flex;gap:8px"><button class="btn btn-outline btn-sm" data-view="'+r.id+'">View</button><button class="btn btn-primary btn-sm" data-dl="'+r.id+'">Download</button></div></article>').join(""):'<div class="empty-state" style="grid-column:1/-1">No resources have been published yet.</div>';
+ grid.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>openFile(b.dataset.view,false));
+ grid.querySelectorAll("[data-dl]").forEach(b=>b.onclick=()=>openFile(b.dataset.dl,true));
+}
+async function openFile(id,download){try{const r=items.find(x=>x.id===id),url=await cmCampusResourceUrl(r,download);window.open(url,"_blank","noopener");}catch(e){statusEl.textContent="Could not open file: "+e.message;}}
+async function load(){try{items=await cmFetchCampusResources();statusEl.textContent="Shared Supabase library · Live updates enabled.";render();}catch(e){statusEl.textContent="Unable to load resources: "+e.message;}}
+load();const ch=cmWatchCampusResources(load);window.addEventListener("beforeunload",()=>cmSupabase.removeChannel(ch));
 </script>
 </body>
 </html>
