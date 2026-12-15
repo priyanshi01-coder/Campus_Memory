@@ -34,7 +34,7 @@ function render(){
  grid.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>openFile(b.dataset.view,false));
  grid.querySelectorAll("[data-dl]").forEach(b=>b.onclick=()=>openFile(b.dataset.dl,true));
 }
-async function openFile(id,download){try{const r=items.find(x=>x.id===id),url=await cmCampusResourceUrl(r,download);window.open(url,"_blank","noopener");}catch(e){statusEl.textContent="Could not open file: "+e.message;}}
+async function openFile(id,download){const r=items.find(x=>x.id===id);if(!r){statusEl.textContent="This resource is no longer available. Refresh the page and try again.";return;}const tab=window.open("about:blank","_blank");try{const url=await cmCampusResourceUrl(r,download);if(tab)tab.location.href=url;else window.location.href=url;}catch(e){if(tab)tab.close();statusEl.textContent="Could not open file: "+(e.message||"Please try again.");}}
 async function load(){try{items=await cmFetchCampusResources();statusEl.textContent="Shared Supabase library · Live updates enabled.";render();}catch(e){statusEl.textContent="Unable to load resources: "+e.message;}}
 load();const ch=cmWatchCampusResources(load);window.addEventListener("beforeunload",()=>cmSupabase.removeChannel(ch));
 </script>
