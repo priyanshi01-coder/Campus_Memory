@@ -91,7 +91,7 @@
       return;
     }
     fileInfo.textContent = file.name + " · " + (file.size / (1024 * 1024)).toFixed(2) + " MB";
-    if (!titleInput.dataset.edited) titleInput.value = file.name.replace(/\\.[^.]+$/, "").replace(/[_-]+/g, " ");
+    if (!titleInput.dataset.edited) titleInput.value = file.name.replace(/\[^.]+$/, "").replace(/[_-]+/g, " ");
   });
   titleInput.addEventListener("input", () => { titleInput.dataset.edited = "true"; });
 
