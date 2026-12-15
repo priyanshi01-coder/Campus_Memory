@@ -6,6 +6,8 @@ create table if not exists public.profiles(
  full_name text, created_at timestamptz not null default now()
 );
 alter table public.profiles enable row level security;
+grant usage on schema public to authenticated;
+grant select on public.profiles to authenticated;
 create or replace function public.cm_handle_new_user() returns trigger language plpgsql security definer set search_path=public as $$
 begin
  insert into public.profiles(id,role,full_name) values(new.id,'student',coalesce(new.raw_user_meta_data->>'full_name',split_part(new.email,'@',1))) on conflict(id) do nothing;
@@ -32,6 +34,7 @@ create table if not exists public.campus_resources(
 create index if not exists campus_resources_published_created_idx on public.campus_resources(published,created_at desc);
 create index if not exists campus_resources_category_idx on public.campus_resources(category);
 alter table public.campus_resources enable row level security;
+grant select, insert, update, delete on public.campus_resources to authenticated;
 drop policy if exists resources_read_published on public.campus_resources;
 create policy resources_read_published on public.campus_resources for select to authenticated using(published=true or uploader_id=auth.uid() or public.cm_is_admin());
 drop policy if exists resources_insert_staff on public.campus_resources;
