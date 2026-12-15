@@ -8,7 +8,10 @@
    POST /api/ai {mode:"extract"} -> { fields, model }
 */
 
-const DEFAULT_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash"];
+// Google retires Gemini models regularly. Order matters: newest first. The function also learns a
+// replacement from Google's own "no longer available, use X" error, and remembers the last model that worked.
+const DEFAULT_MODELS = ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.0-flash"];
+let lastGoodModel = null;
 const ALLOWED_MIME = ["application/pdf", "image/png", "image/jpeg", "image/webp", "text/plain"];
 const MAX_QUESTION = 600;
 const MAX_SNAPSHOT = 14000;
@@ -41,10 +44,14 @@ function fail(res, status, code, message) {
 
 async function callGemini(body) {
   const key = process.env.GEMINI_API_KEY;
-  const models = [...new Set([process.env.GEMINI_MODEL, ...DEFAULT_MODELS].filter(Boolean))];
+  const queue = [...new Set([lastGoodModel, process.env.GEMINI_MODEL, ...DEFAULT_MODELS].filter(Boolean))];
+  const tried = new Set();
   let lastErr = { status: 502, code: "ai_failed", message: "The AI service did not respond." };
 
-  for (const model of models) {
+  while (queue.length && tried.size < 6) {
+    const model = queue.shift();
+    if (tried.has(model)) continue;
+    tried.add(model);
     let r, data;
     try {
       r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
@@ -65,7 +72,7 @@ async function callGemini(body) {
       }
       const parts = (((data.candidates || [])[0] || {}).content || {}).parts || [];
       const text = parts.filter(p => !p.thought).map(p => p.text || "").join("").trim();
-      if (text) return { text, model };
+      if (text) { lastGoodModel = model; return { text, model }; }
       lastErr = { status: 502, code: "empty_response", message: "The AI returned an empty answer." };
       continue;
     }
@@ -77,10 +84,20 @@ async function callGemini(body) {
     if (r.status === 401 || r.status === 403) {
       return Promise.reject({ status: 503, code: "bad_key", message: "The server's Gemini API key was rejected." });
     }
+
+    const retired = /no longer available|deprecated|retired|not found|not supported|unknown model/i.test(msg);
+    if (retired) {
+      if (model === lastGoodModel) lastGoodModel = null;
+      // Google's retirement message names the replacement model: try it next.
+      const m = msg.match(/models\/(gemini-[\w.\-]+)/g) || [];
+      m.map(x => x.replace("models/", "")).filter(x => x !== model && !tried.has(x)).forEach(x => queue.unshift(x));
+    }
     lastErr = { status: r.status === 429 ? 429 : 502, code: r.status === 429 ? "quota" : "ai_failed",
-      message: r.status === 429 ? "The AI is busy (free-tier limit reached). Try again in a minute." : "AI error: " + msg.slice(0, 160) };
-    // 404 (model retired), 429 (per-model quota) and 5xx: try the next model in the list.
-    if (r.status === 404 || r.status === 429 || r.status >= 500 || /not found|not supported|unknown model/i.test(msg)) continue;
+      message: r.status === 429 ? "The AI is busy (free-tier limit reached). Try again in a minute."
+        : retired ? "The Gemini model is no longer available. Set GEMINI_MODEL in Vercel to a current model."
+        : "AI error: " + msg.slice(0, 160) };
+    // Retired model, per-model quota or server error: try the next candidate. Anything else is final.
+    if (retired || r.status === 429 || r.status >= 500) continue;
     break;
   }
   return Promise.reject(lastErr);

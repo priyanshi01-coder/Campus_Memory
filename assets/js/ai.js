@@ -93,7 +93,7 @@ async function cmAskAI(question, onAnswer) {
   } catch (err) {
     console.warn("Live AI call failed, falling back to local memory:", err.message);
     onAnswer(cmLocalAnswer(question) +
-      `<br/><br/><span style="font-size:11px;color:var(--text-muted)">(Live AI unavailable — ${cmEscape(err.message)} Showing a locally-grounded answer instead.)</span>`,
+      `<br/><br/><span style="font-size:11px;color:var(--text-muted)">(Live AI unavailable: ${cmEscape(String(err.message).replace(/[.\s]+$/, ""))}. Showing a locally-grounded answer instead.)</span>`,
       "local-memory-fallback");
   }
 }
