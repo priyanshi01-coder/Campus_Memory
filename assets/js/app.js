@@ -159,7 +159,7 @@ function cmRenderShell(opts) {
   const sidebarHtml = `
   <aside class="sidebar">
     <a href="${prefix}/index.html" class="sidebar-brand">
-      <span class="mark">${cmIcon("brain")}</span>
+      <span class="mark"><img src="${prefix}/assets/logo.jpg" alt="" width="34" height="34"/></span>
       <span>Campus Memory</span>
     </a>
     ${sections.map(sec => `
